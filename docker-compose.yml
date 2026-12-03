@@ -1,0 +1,21 @@
+# Lokalna baza: PostgreSQL 17 sa PostGIS-om (geo-upiti). Pokretanje: npm run db:up
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    container_name: komsilook-db
+    environment:
+      POSTGRES_USER: komsilook
+      POSTGRES_PASSWORD: komsilook
+      POSTGRES_DB: komsilook
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U komsilook"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:

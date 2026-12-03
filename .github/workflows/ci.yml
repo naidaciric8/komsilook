@@ -1,0 +1,41 @@
+# Na svaki push i pull request: lint, format, tipovi, testovi i build.
+# Ako nešto padne, PR se ne može mergati (zaštita main brancha).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  provjera:
+    runs-on: ubuntu-latest
+    services:
+      # Baza za testove koji je trebaju (Lejlini testovi ruta). Testovi uploada je ne koriste.
+      db:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: komsilook
+          POSTGRES_PASSWORD: komsilook
+          POSTGRES_DB: komsilook
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U komsilook"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://komsilook:komsilook@localhost:5432/komsilook
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
