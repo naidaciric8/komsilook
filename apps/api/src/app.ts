@@ -40,8 +40,10 @@ export function napraviApp(config: Config, pool: pg.Pool | null = null) {
     "/api/uploads",
     uploadsRouter({ uploadDir: config.uploadDirApsolutni, ogranicenje: limiti.upload }),
   );
-  app.use("/api/reports", reportsRouter({ pool, ogranicenje: limiti.prijava }));
-  // Lejla ovdje dodaje: app.use("/api/reports", ...), app.use("/api/petitions", ...), app.use("/api/meta", ...)
+  app.use(
+    "/api/reports",
+    reportsRouter({ pool, ogranicenje: limiti.prijava, prag: config.PRAG_PODRSKE }),
+  ); // Lejla ovdje dodaje: app.use("/api/reports", ...), app.use("/api/petitions", ...), app.use("/api/meta", ...)
 
   // Slike: /uploads/abc.webp. Nasumično ime, pa ih možemo dugo keširati.
   app.use(

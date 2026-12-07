@@ -1,11 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { Router, type RequestHandler } from "express";
 import type pg from "pg";
 import { IdSema, NovaPrijavaSema } from "@komsilook/shared";
 import { HttpGreska } from "../greske";
 
-type Opcije = { pool: pg.Pool | null; ogranicenje: RequestHandler };
+type Opcije = { pool: pg.Pool | null; ogranicenje: RequestHandler; prag: number };
 
-export function reportsRouter({ pool, ogranicenje }: Opcije) {
+export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
   const router = Router();
 
   // POST /api/reports – nova prijava problema.
@@ -124,6 +125,62 @@ export function reportsRouter({ pool, ogranicenje }: Opcije) {
         municipality: r.municipality,
         photoUrls: slike.rows.map((s) => s.url),
         createdAt: r.created_at,
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // POST /api/reports/:id/support – podrška prijavi (jedna po posjetiocu).
+  router.post("/:id/support", async (req, res, next) => {
+    try {
+      if (!pool) throw new HttpGreska(503, "Baza nije podešena");
+      const id = IdSema.parse(req.params.id);
+
+      // Posjetilac se prepoznaje po kolačiću "vid". Ako ga nema, napravimo ga.
+      const kolacici = req.headers.cookie ?? "";
+      let vid = kolacici
+        .split(";")
+        .map((c) => c.trim())
+        .find((c) => c.startsWith("vid="))
+        ?.slice(4);
+      if (!vid) {
+        vid = randomUUID();
+        res.cookie("vid", vid, {
+          httpOnly: true,
+          sameSite: "lax",
+          maxAge: 365 * 24 * 60 * 60 * 1000,
+        });
+      }
+
+      const prijava = await pool.query("select status from reports where id = $1", [id]);
+      if (!prijava.rows[0]) throw new HttpGreska(404, "Prijava ne postoji");
+
+      // "on conflict do nothing": ista osoba ne može podržati dvaput (unique u tabeli).
+      const upis = await pool.query(
+        `insert into supports (report_id, session_id) values ($1, $2)
+         on conflict do nothing returning id`,
+        [id, vid],
+      );
+      const vecPodrzano = upis.rowCount === 0;
+
+      const { rows } = await pool.query(
+        "select count(*)::int as broj from supports where report_id = $1",
+        [id],
+      );
+      const broj: number = rows[0].broj;
+
+      // Kad podrška dostigne prag, prijava postaje peticija.
+      let status: string = prijava.rows[0].status;
+      if (broj >= prag && status === "OTVOREN") {
+        await pool.query("update reports set status = 'PETICIJA' where id = $1", [id]);
+        status = "PETICIJA";
+      }
+
+      res.status(vecPodrzano ? 200 : 201).json({
+        supports: broj,
+        status,
+        alreadySupported: vecPodrzano,
       });
     } catch (e) {
       next(e);
