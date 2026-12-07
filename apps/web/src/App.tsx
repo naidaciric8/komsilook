@@ -1,18 +1,18 @@
 import { Routes, Route } from "react-router";
-import { MapaPage } from "./pages/MapaPage";
-import { PrijaviPage } from "./pages/PrijaviPage";
+import { MapPage } from "./pages/MapPage";
+import { ReportPage } from "./pages/ReportPage";
 import { ProblemPage } from "./pages/ProblemPage";
-import { PeticijePage } from "./pages/PeticijePage";
-import { PeticijaPage } from "./pages/PeticijaPage";
+import { PetitionsPage } from "./pages/PetitionsPage";
+import { PetitionPage } from "./pages/PetitionPage";
 
 export function App() {
   return (
     <Routes>
-      <Route path="/" element={<MapaPage />} />
-      <Route path="/prijavi" element={<PrijaviPage />} />
+      <Route path="/" element={<MapPage />} />
+      <Route path="/report" element={<ReportPage />} />
       <Route path="/problem/:id" element={<ProblemPage />} />
-      <Route path="/peticije" element={<PeticijePage />} />
-      <Route path="/peticija/:id" element={<PeticijaPage />} />
+      <Route path="/petitions" element={<PetitionsPage />} />
+      <Route path="/petitions/:id" element={<PetitionPage />} />
     </Routes>
   );
 }

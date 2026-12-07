@@ -1,3 +1,3 @@
 export function ProblemPage() {
-  return <h1>Detalji problema</h1>;
+  return <h1>Problem details</h1>;
 }
