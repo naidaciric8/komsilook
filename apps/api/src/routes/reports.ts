@@ -54,6 +54,38 @@ export function reportsRouter({ pool, ogranicenje }: Opcije) {
       next(e);
     }
   });
+  // GET /api/reports – lista prijava za pinove na mapi.
+  router.get("/", async (_req, res, next) => {
+    try {
+      if (!pool) throw new HttpGreska(503, "Baza nije podešena");
 
+      const { rows } = await pool.query(
+        `select r.id, r.title, r.status, r.lat, r.lng, r.created_at,
+                c.name as category, m.name as municipality,
+                (select url from report_photos p
+                  where p.report_id = r.id order by p.id limit 1) as photo
+         from reports r
+         join categories c on c.id = r.category_id
+         join municipalities m on m.id = r.municipality_id
+         order by r.created_at desc
+         limit 200`,
+      );
+
+      res.json(
+        rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          status: r.status,
+          location: { lat: r.lat, lng: r.lng },
+          category: r.category,
+          municipality: r.municipality,
+          photoUrl: r.photo,
+          createdAt: r.created_at,
+        })),
+      );
+    } catch (e) {
+      next(e);
+    }
+  });
   return router;
 }
