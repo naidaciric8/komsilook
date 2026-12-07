@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { GreskaOdgovor, UploadOdgovor } from "@komsilook/shared";
 
-// Probna forma za POST /api/uploads. Amra iz nje uzima logiku za upload u formi za prijavu:
-// pošalje se FormData s poljem "photo", a ako odgovor ima gps, forma tamo postavi pin.
+// Test form for POST /api/uploads. Amra reuses its upload logic in the report form:
+// send FormData with a "photo" field, and if the response has gps, the form drops a pin there.
 export function UploadProba() {
   const [rezultat, setRezultat] = useState<UploadOdgovor | null>(null);
   const [greska, setGreska] = useState<string | null>(null);
