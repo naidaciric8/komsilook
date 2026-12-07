@@ -1,14 +1,14 @@
 import { Router, type RequestHandler } from "express";
 import type pg from "pg";
-import { NovaPrijavaSema } from "@komsilook/shared";
+import { IdSema, NovaPrijavaSema } from "@komsilook/shared";
 import { HttpGreska } from "../greske";
 
 type Opcije = { pool: pg.Pool | null; ogranicenje: RequestHandler };
 
-// POST /api/reports – nova prijava problema.
 export function reportsRouter({ pool, ogranicenje }: Opcije) {
   const router = Router();
 
+  // POST /api/reports – nova prijava problema.
   router.post("/", ogranicenje, async (req, res, next) => {
     try {
       if (!pool) throw new HttpGreska(503, "Baza nije podešena");
@@ -54,6 +54,7 @@ export function reportsRouter({ pool, ogranicenje }: Opcije) {
       next(e);
     }
   });
+
   // GET /api/reports – lista prijava za pinove na mapi.
   router.get("/", async (_req, res, next) => {
     try {
@@ -87,5 +88,47 @@ export function reportsRouter({ pool, ogranicenje }: Opcije) {
       next(e);
     }
   });
+
+  // GET /api/reports/:id – jedna prijava s opisom i slikama.
+  router.get("/:id", async (req, res, next) => {
+    try {
+      if (!pool) throw new HttpGreska(503, "Baza nije podešena");
+
+      // Ako id nije pozitivan broj, Zod baci grešku i dobijemo 400.
+      const id = IdSema.parse(req.params.id);
+
+      const { rows } = await pool.query(
+        `select r.id, r.title, r.description, r.status, r.lat, r.lng, r.created_at,
+                c.name as category, m.name as municipality
+         from reports r
+         join categories c on c.id = r.category_id
+         join municipalities m on m.id = r.municipality_id
+         where r.id = $1`,
+        [id],
+      );
+      const r = rows[0];
+      if (!r) throw new HttpGreska(404, "Prijava ne postoji");
+
+      const slike = await pool.query(
+        "select url from report_photos where report_id = $1 order by id",
+        [id],
+      );
+
+      res.json({
+        id: r.id,
+        title: r.title,
+        description: r.description,
+        status: r.status,
+        location: { lat: r.lat, lng: r.lng },
+        category: r.category,
+        municipality: r.municipality,
+        photoUrls: slike.rows.map((s) => s.url),
+        createdAt: r.created_at,
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   return router;
 }
