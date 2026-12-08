@@ -174,6 +174,9 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
       let status: string = prijava.rows[0].status;
       if (broj >= prag && status === "OTVOREN") {
         await pool.query("update reports set status = 'PETICIJA' where id = $1", [id]);
+        await pool.query("insert into petitions (report_id) values ($1) on conflict do nothing", [
+          id,
+        ]);
         status = "PETICIJA";
       }
 

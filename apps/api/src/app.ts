@@ -6,6 +6,7 @@ import { ogranicenjePoSatu } from "./middleware/rateLimit";
 import { healthRouter } from "./routes/health";
 import { uploadsRouter } from "./routes/uploads";
 import { reportsRouter } from "./routes/reports";
+import { petitionsRouter } from "./routes/petitions";
 
 // Pravi Express aplikaciju, ali je NE pokreće (to radi server.ts).
 // Zato je testovi mogu napraviti s drugim postavkama (npr. privremeni folder za slike).
@@ -43,7 +44,8 @@ export function napraviApp(config: Config, pool: pg.Pool | null = null) {
   app.use(
     "/api/reports",
     reportsRouter({ pool, ogranicenje: limiti.prijava, prag: config.PRAG_PODRSKE }),
-  ); // Lejla ovdje dodaje: app.use("/api/reports", ...), app.use("/api/petitions", ...), app.use("/api/meta", ...)
+  );
+  app.use("/api/petitions", petitionsRouter({ pool, ogranicenje: limiti.potpis }));
 
   // Slike: /uploads/abc.webp. Nasumično ime, pa ih možemo dugo keširati.
   app.use(
