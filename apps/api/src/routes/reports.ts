@@ -137,18 +137,15 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
       if (!pool) throw new HttpGreska(503, "Baza nije podešena");
       const id = IdSema.parse(req.params.id);
 
-      // Posjetilac se prepoznaje po kolačiću "vid". Ako ga nema, napravimo ga.
-      const kolacici = req.headers.cookie ?? "";
-      let vid = kolacici
-        .split(";")
-        .map((c) => c.trim())
-        .find((c) => c.startsWith("vid="))
-        ?.slice(4);
+      // Posjetilac se prepoznaje po potpisanom kolačiću "vid". Krivotvoren kolačić se ignoriše.
+      let vid: string | undefined =
+        typeof req.signedCookies?.vid === "string" ? req.signedCookies.vid : undefined;
       if (!vid) {
         vid = randomUUID();
         res.cookie("vid", vid, {
           httpOnly: true,
           sameSite: "lax",
+          signed: true,
           maxAge: 365 * 24 * 60 * 60 * 1000,
         });
       }

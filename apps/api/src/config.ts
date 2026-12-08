@@ -15,6 +15,8 @@ const EnvSema = z.object({
   RATE_LIMIT_POTPISA_PO_SATU: z.coerce.number().int().positive().default(30),
   // Prag podrške za peticiju (za demo 5, u stvarnosti npr. 25).
   PRAG_PODRSKE: z.coerce.number().int().positive().default(5),
+  // Tajni ključ za potpisivanje kolačića (obavezan u produkciji).
+  SESSION_SECRET: z.string().min(32, "Najmanje 32 znaka").optional(),
 });
 
 export type Config = z.infer<typeof EnvSema> & { uploadDirApsolutni: string };
@@ -24,6 +26,9 @@ export function ucitajConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!r.success) {
     const poruke = r.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n");
     throw new Error(`Neispravan .env:\n${poruke}`);
+  }
+  if (r.data.NODE_ENV === "production" && !r.data.SESSION_SECRET) {
+    throw new Error("Neispravan .env:\n  SESSION_SECRET: obavezan u produkciji");
   }
   return { ...r.data, uploadDirApsolutni: resolve(r.data.UPLOAD_DIR) };
 }

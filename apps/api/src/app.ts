@@ -7,7 +7,7 @@ import { healthRouter } from "./routes/health";
 import { uploadsRouter } from "./routes/uploads";
 import { reportsRouter } from "./routes/reports";
 import { petitionsRouter } from "./routes/petitions";
-
+import cookieParser from "cookie-parser";
 // Pravi Express aplikaciju, ali je NE pokreće (to radi server.ts).
 // Zato je testovi mogu napraviti s drugim postavkama (npr. privremeni folder za slike).
 export function napraviApp(config: Config, pool: pg.Pool | null = null) {
@@ -18,7 +18,7 @@ export function napraviApp(config: Config, pool: pg.Pool | null = null) {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(express.json({ limit: "100kb" }));
-
+  app.use(cookieParser(config.SESSION_SECRET ?? "razvojna-tajna-samo-za-lokalni-rad"));
   // Ograničenja koja Lejla koristi na svojim rutama (POST /reports i POST /petitions/:id/sign).
   const limiti = {
     upload: ogranicenjePoSatu(
