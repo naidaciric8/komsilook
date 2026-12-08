@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import type { HealthOdgovor } from "@komsilook/shared";
 import { UploadProba } from "./UploadProba";
 
-// PRIVREMENO: samo provjera da kostur radi (frontend -> proxy -> API -> baza).
-// Amra ovo zamjenjuje svojim layoutom, rutama i mapom.
+// TEMPORARY: only checks that the skeleton works (frontend -> proxy -> API -> database).
+// Amra replaces this with her layout, routes and map.
 export function App() {
   const [health, setHealth] = useState<HealthOdgovor | null>(null);
   const [greska, setGreska] = useState<string | null>(null);
