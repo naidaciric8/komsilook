@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { StatusPeticije } from "./konstante";
 import type { Lokacija } from "./lokacija";
 
 // Oblik svake greške koju API vrati. "polja" kaže koja poruka ide uz koje polje forme.
@@ -34,3 +35,28 @@ export type HealthOdgovor = {
   db: "ok" | "greska" | "nije_podesena";
   time: string;
 };
+
+// Response of GET /api/meta: lookup lists for forms.
+export type MetaOdgovor = {
+  categories: { id: number; name: string }[];
+  municipalities: { id: number; name: string }[];
+};
+
+// Response of GET /api/petitions/:id. Only the NUMBER of signatures, never names or emails.
+export type PeticijaOdgovor = {
+  id: number;
+  status: StatusPeticije;
+  signatures: number;
+  createdAt: string;
+  report: {
+    id: number;
+    title: string;
+    description: string;
+    location: Lokacija;
+    category: string;
+    municipality: string;
+  };
+};
+
+// Response of POST /api/petitions/:id/sign (201).
+export type PotpisOdgovor = { signatures: number };
