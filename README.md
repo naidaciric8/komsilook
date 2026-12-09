@@ -86,3 +86,6 @@ Neon (database), Render (API) and Vercel (web). Step by step: [docs/DEPLOY.md](d
 - One branch per task: `feat/map-markers`, `fix/upload-heic`.
 - Commit messages: `feat: ...`, `fix: ...`, `test: ...`, `docs: ...`, `chore: ...`.
 - Before each commit, Husky runs Prettier and ESLint on the changed files.
+- Line endings are always LF (`.gitattributes`). On Windows, if `npm run format:check` complains about
+  every file after pulling this, commit your work first and then run
+  `git rm -r --cached . -q && git reset --hard` once: Git checks all files out again with LF.
