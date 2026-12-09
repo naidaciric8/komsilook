@@ -5,6 +5,7 @@ import { nePostoji, obradaGresaka } from "./greske";
 import { ogranicenjePoSatu } from "./middleware/rateLimit";
 import { healthRouter } from "./routes/health";
 import { uploadsRouter } from "./routes/uploads";
+import { metaRouter } from "./routes/meta";
 
 // Builds the Express app but does NOT start it (server.ts does that).
 // This lets tests create it with different settings (e.g. a temporary folder for photos).
@@ -39,6 +40,7 @@ export function napraviApp(config: Config, pool: pg.Pool | null = null) {
     "/api/uploads",
     uploadsRouter({ uploadDir: config.uploadDirApsolutni, ogranicenje: limiti.upload }),
   );
+  app.use("/api/meta", metaRouter(pool));
   // Lejla ovdje dodaje: app.use("/api/reports", ...), app.use("/api/petitions", ...), app.use("/api/meta", ...)
 
   // Photos: /uploads/abc.webp. Names are random, so they can be cached for a long time.
