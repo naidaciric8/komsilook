@@ -11,7 +11,8 @@ jobs:
   provjera:
     runs-on: ubuntu-latest
     services:
-      # Database for the tests that need it (Lejla's route tests). Upload tests do not use it.
+      # Database for the API route tests (reports, support, petitions, meta).
+      # Each test file creates its own schema from docs/schema.sql, so no setup step is needed.
       db:
         image: postgis/postgis:17-3.5
         env:
@@ -26,7 +27,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgres://komsilook:komsilook@localhost:5432/komsilook
+      TEST_DATABASE_URL: postgres://komsilook:komsilook@localhost:5432/komsilook
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

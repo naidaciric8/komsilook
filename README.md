@@ -59,6 +59,22 @@ Open http://localhost:5173. You should see "Kostur projekta radi" and a check ma
 | `npm run db:up / down` | starts / stops the local database                        |
 | `npm run build`        | builds the frontend for deployment                       |
 
+### Tests
+
+API route tests (reports, support, petitions, meta) need PostgreSQL. Start it with `npm run db:up`
+and keep `TEST_DATABASE_URL` in `.env` (it is in `.env.example`). Every test file creates its own
+schema from `docs/schema.sql` and drops it at the end, so the tests always use the real schema and
+never see each other's data. Without `TEST_DATABASE_URL`, these tests are skipped locally; in CI
+they always run.
+
+| File                      | What it checks                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| `tests/reports.test.ts`   | new report, 400 per field, location outside the canton, list, 404              |
+| `tests/support.test.ts`   | one support per visitor, signed cookie, parallel clicks, threshold, rate limit |
+| `tests/petitions.test.ts` | signing, same email twice (409), privacy of signers, closed petition           |
+| `tests/meta.test.ts`      | categories and municipalities for forms                                        |
+| `tests/uploads.test.ts`   | photo upload: GPS read, EXIF removed, WebP                                     |
+
 Install packages into the right workspace: `npm i leaflet -w apps/web`, `npm i drizzle-orm -w apps/api`.
 
 ## API (so far)
