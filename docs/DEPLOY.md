@@ -21,7 +21,7 @@ Order matters: **Neon → Render → Vercel**, because each step needs the addre
 ## 1. Neon (database)
 
 1. On [neon.tech](https://neon.tech), create a project called **komsilook** in region **Europe (Frankfurt)**.
-2. In the **SQL Editor**, run the table SQL (`apps/api/db/schema.sql`, once Lejla's PR is merged).
+2. In the **SQL Editor**, paste and run `docs/schema.sql` (all tables plus categories and municipalities).
 3. **Connect** → copy the connection string (`postgresql://...neon.tech/...?sslmode=require`).
    It is a secret: never put it in Git or the group chat.
 
