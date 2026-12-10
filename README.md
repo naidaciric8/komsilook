@@ -78,7 +78,7 @@ photo). At most 20 uploads per IP address per hour.
 
 ## Deployment
 
-Neon (database), Render (API) and Vercel (web). Step by step: [docs/DEPLOY.md](docs/DEPLOY.md).
+Render (API and database) and Vercel (web). Live API: https://komsilook-api.onrender.com/api/health. Step by step: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Git rules
 
