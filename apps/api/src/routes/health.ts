@@ -2,8 +2,8 @@ import { Router } from "express";
 import type pg from "pg";
 import type { HealthOdgovor } from "@komsilook/shared";
 
-// GET /api/health – da li server i baza rade.
-// Prije demoa otvorimo ovo da "probudimo" besplatni Render server.
+// GET /api/health: are the server and the database up?
+// Open it before a demo to "wake up" the free Render server.
 export function healthRouter(pool: pg.Pool | null) {
   const router = Router();
   router.get("/", async (_req, res) => {

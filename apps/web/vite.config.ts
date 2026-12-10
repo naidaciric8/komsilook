@@ -1,9 +1,9 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// Proxy: kad frontend pozove /api/... ili /uploads/..., Vite to proslijedi na API (port 3000).
-// Zato je u pregledniku sve na istoj adresi (localhost:5173) i kolačići rade bez CORS-a.
-// Na deployu isto radi Vercel rewrite (vidi vercel.json).
+// Proxy: when the frontend calls /api/... or /uploads/..., Vite forwards it to the API (port 3000).
+// Everything stays on one address in the browser (localhost:5173), so cookies work without CORS.
+// In production, a Vercel rewrite does the same (see vercel.json).
 export default defineConfig({
   plugins: [react()],
   server: {

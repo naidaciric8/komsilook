@@ -1,12 +1,12 @@
-## Šta radi
+## What it does
 
-## Zašto ovako
+## Why this way
 
-## Kako testirati
+## How to test
 
 ## AI
 
-<!-- Šta je AI predložio, šta smo prihvatili, a šta promijenili i zašto. Ako AI nije pomagao, obriši ovu sekciju. -->
+<!-- What the AI suggested, what we accepted, and what we changed and why. If no AI was used, delete this section. -->
 
-- [ ] `npm run check` prolazi lokalno
-- [ ] Onaj ko pregleda može ovaj kod objasniti svojim riječima
+- [ ] `npm run check` passes locally
+- [ ] The reviewer can explain this code in their own words

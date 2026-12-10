@@ -2,18 +2,18 @@ import { z } from "zod";
 import { MAX_SLIKA_PO_PRIJAVI } from "./konstante";
 import { LokacijaSema } from "./lokacija";
 
-// ID iz šifarnika (kategorija, općina). Iz forme često stigne kao string, pa ga pretvaramo u broj.
+// ID from a lookup table (category, municipality). Forms often send it as a string, so it is coerced to a number.
 export const IdSema = z.coerce
   .number({ error: "Izaberi vrijednost iz liste" })
   .int({ error: "Izaberi vrijednost iz liste" })
   .positive({ error: "Izaberi vrijednost iz liste" });
 
-// URL slike koji je vratio POST /api/uploads (lokalno "/uploads/....webp", na deployu Cloudinary https URL).
+// Photo URL returned by POST /api/uploads ("/uploads/....webp" locally, a Cloudinary https URL in production).
 export const UrlSlikeSema = z
   .string()
   .regex(/^(\/uploads\/[a-f0-9-]+\.webp|https:\/\/\S+)$/, { error: "Neispravan URL slike" });
 
-// Šta forma šalje na POST /api/reports.
+// What the form sends to POST /api/reports.
 export const NovaPrijavaSema = z.object({
   title: z
     .string({ error: "Naslov je obavezan" })
@@ -34,11 +34,11 @@ export const NovaPrijavaSema = z.object({
     .default([]),
 });
 
-// z.input = kako izgleda prije validacije (forma), z.output = poslije (server).
+// z.input = the shape before validation (form), z.output = after it (server).
 export type NovaPrijavaUlaz = z.input<typeof NovaPrijavaSema>;
 export type NovaPrijava = z.output<typeof NovaPrijavaSema>;
 
-// Query parametri za GET /api/reports/nearby?lat=&lng=
+// Query parameters for GET /api/reports/nearby?lat=&lng=
 export const BlizuSema = z.object({
   lat: z.coerce.number(),
   lng: z.coerce.number(),
