@@ -1,0 +1,59 @@
+import { Router, type RequestHandler } from "express";
+import type pg from "pg";
+import { NovaPrijavaSema } from "@komsilook/shared";
+import { HttpGreska } from "../greske";
+
+type Opcije = { pool: pg.Pool | null; ogranicenje: RequestHandler };
+
+// POST /api/reports – nova prijava problema.
+export function reportsRouter({ pool, ogranicenje }: Opcije) {
+  const router = Router();
+
+  router.post("/", ogranicenje, async (req, res, next) => {
+    try {
+      if (!pool) throw new HttpGreska(503, "Baza nije podešena");
+
+      // Zod baci ZodError ako podaci nisu ispravni, a obradaGresaka ga pretvori u 400.
+      const p = NovaPrijavaSema.parse(req.body);
+
+      const client = await pool.connect();
+      try {
+        await client.query("begin");
+        const { rows } = await client.query(
+          `insert into reports (title, description, category_id, municipality_id, lat, lng)
+           values ($1, $2, $3, $4, $5, $6)
+           returning id, status, created_at`,
+          [p.title, p.description, p.categoryId, p.municipalityId, p.location.lat, p.location.lng],
+        );
+        const prijava = rows[0];
+        for (const url of p.photoUrls) {
+          await client.query("insert into report_photos (report_id, url) values ($1, $2)", [
+            prijava.id,
+            url,
+          ]);
+        }
+        await client.query("commit");
+        res.status(201).json({
+          id: prijava.id,
+          status: prijava.status,
+          createdAt: prijava.created_at,
+        });
+      } catch (e) {
+        await client.query("rollback");
+        // 23503 = strani ključ ne postoji (npr. kategorija s tim ID-jem)
+        if ((e as { code?: string }).code === "23503") {
+          throw new HttpGreska(400, "Podaci nisu ispravni", {
+            categoryId: "Izaberi vrijednost iz liste",
+          });
+        }
+        throw e;
+      } finally {
+        client.release();
+      }
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  return router;
+}
