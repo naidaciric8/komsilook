@@ -1,68 +1,109 @@
-import { randomUUID } from "node:crypto";
 import { Router, type RequestHandler } from "express";
 import type pg from "pg";
 import { BlizuSema, IdSema, NovaPrijavaSema, STATUSI_PRIJAVE } from "@komsilook/shared";
 import { HttpGreska } from "../greske";
+import { ensureUser, readSession } from "../middleware/session";
 
-type Opcije = { pool: pg.Pool | null; ogranicenje: RequestHandler; prag: number };
+type Opcije = {
+  pool: pg.Pool | null;
+  ogranicenje: RequestHandler;
+  prag: number;
+};
 
 export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
   const router = Router();
 
-  // POST /api/reports – nova prijava problema.
-  router.post("/", ogranicenje, async (req, res, next) => {
+  const sessionMiddleware: RequestHandler[] = pool ? [readSession(pool), ensureUser(pool)] : [];
+
+  const readOnlySessionMiddleware: RequestHandler[] = pool ? [readSession(pool)] : [];
+
+  // POST /api/reports – kreiranje prijave i automatska podrška autora.
+  router.post("/", ogranicenje, ...sessionMiddleware, async (req, res, next) => {
+    if (!pool) {
+      return next(new HttpGreska(503, "Baza nije podešena"));
+    }
+
+    let client: pg.PoolClient | undefined;
+
     try {
-      if (!pool) throw new HttpGreska(503, "Baza nije podešena");
-
       const p = NovaPrijavaSema.parse(req.body);
-      const client = await pool.connect();
+      const userId = res.locals.userId as string;
 
-      try {
-        await client.query("begin");
+      client = await pool.connect();
+      await client.query("BEGIN");
 
-        const { rows } = await client.query(
-          `insert into reports (title, description, category_id, municipality_id, lat, lng)
-           values ($1, $2, $3, $4, $5, $6)
-           returning id, status, created_at`,
-          [p.title, p.description, p.categoryId, p.municipalityId, p.location.lat, p.location.lng],
-        );
+      const { rows } = await client.query(
+        `INSERT INTO reports
+          (user_id, title, description, category_id, municipality_id, lat, lng)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id, status, created_at`,
+        [
+          userId,
+          p.title,
+          p.description,
+          p.categoryId,
+          p.municipalityId,
+          p.location.lat,
+          p.location.lng,
+        ],
+      );
 
-        const prijava = rows[0];
+      const prijava = rows[0];
 
-        for (const url of p.photoUrls) {
-          await client.query("insert into report_photos (report_id, url) values ($1, $2)", [
-            prijava.id,
-            url,
-          ]);
-        }
+      await client.query(
+        `INSERT INTO report_supports (user_id, report_id)
+         VALUES ($1, $2)
+         ON CONFLICT DO NOTHING`,
+        [userId, prijava.id],
+      );
 
-        await client.query("commit");
-
-        res.status(201).json({
-          id: prijava.id,
-          status: prijava.status,
-          createdAt: prijava.created_at,
-        });
-      } catch (e) {
-        await client.query("rollback");
-
-        if ((e as { code?: string }).code === "23503") {
-          throw new HttpGreska(400, "Podaci nisu ispravni", {
-            categoryId: "Izaberi vrijednost iz liste",
-          });
-        }
-
-        throw e;
-      } finally {
-        client.release();
+      for (const url of p.photoUrls) {
+        await client.query("INSERT INTO report_photos (report_id, url) VALUES ($1, $2)", [
+          prijava.id,
+          url,
+        ]);
       }
+
+      await client.query("COMMIT");
+
+      res.status(201).json({
+        id: prijava.id,
+        status: prijava.status,
+        createdAt: prijava.created_at,
+        supports: 1,
+      });
     } catch (e) {
+      if (client) {
+        await client.query("ROLLBACK").catch(() => undefined);
+      }
+
+      if ((e as { code?: string }).code === "23503") {
+        const constraint = (e as { constraint?: string }).constraint;
+
+        if (constraint?.includes("municipality")) {
+          return next(
+            new HttpGreska(400, "Podaci nisu ispravni", {
+              municipalityId: "Izaberi vrijednost iz liste",
+            }),
+          );
+        }
+
+        if (constraint?.includes("category")) {
+          return next(
+            new HttpGreska(400, "Podaci nisu ispravni", {
+              categoryId: "Izaberi vrijednost iz liste",
+            }),
+          );
+        }
+      }
+
       next(e);
+    } finally {
+      client?.release();
     }
   });
 
   // GET /api/reports/nearby?lat=&lng=
-  // Pronalazi prijave unutar 150 metara od zadane lokacije.
   router.get("/nearby", async (req, res, next) => {
     try {
       if (!pool) throw new HttpGreska(503, "Baza nije podešena");
@@ -70,24 +111,24 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
       const { lat, lng } = BlizuSema.parse(req.query);
 
       const { rows } = await pool.query(
-        `select r.id, r.title, r.status, r.lat, r.lng, r.created_at,
-                c.name as category, m.name as municipality,
+        `SELECT r.id, r.title, r.status, r.lat, r.lng, r.created_at,
+                c.name AS category, m.name AS municipality,
                 ST_Distance(
                   r.location,
                   ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography
-                ) as distance_meters,
-                (select url from report_photos p
-                  where p.report_id = r.id order by p.id limit 1) as photo
-         from reports r
-         join categories c on c.id = r.category_id
-         join municipalities m on m.id = r.municipality_id
-         where ST_DWithin(
+                ) AS distance_meters,
+                (SELECT url FROM report_photos p
+                 WHERE p.report_id = r.id ORDER BY p.id LIMIT 1) AS photo
+         FROM reports r
+         JOIN categories c ON c.id = r.category_id
+         JOIN municipalities m ON m.id = r.municipality_id
+         WHERE ST_DWithin(
            r.location,
            ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
            150
          )
-         order by distance_meters
-         limit 50`,
+         ORDER BY distance_meters
+         LIMIT 50`,
         [lng, lat],
       );
 
@@ -109,7 +150,7 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
     }
   });
 
-  // GET /api/reports – lista prijava s opcionalnim filterima.
+  // GET /api/reports – lista prijava s filterima.
   router.get("/", async (req, res, next) => {
     try {
       if (!pool) throw new HttpGreska(503, "Baza nije podešena");
@@ -149,21 +190,13 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
           throw new HttpGreska(400, "bbox mora imati oblik minLng,minLat,maxLng,maxLat");
         }
 
-        const minLng = koordinate[0];
-        const minLat = koordinate[1];
-        const maxLng = koordinate[2];
-        const maxLat = koordinate[3];
+        const [minLng, minLat, maxLng, maxLat] = koordinate;
 
         if (
           minLng === undefined ||
           minLat === undefined ||
           maxLng === undefined ||
-          maxLat === undefined
-        ) {
-          throw new HttpGreska(400, "Neispravne bbox koordinate");
-        }
-
-        if (
+          maxLat === undefined ||
           minLng < -180 ||
           maxLng > 180 ||
           minLat < -90 ||
@@ -193,19 +226,19 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
         );
       }
 
-      const where = uslovi.length > 0 ? `where ${uslovi.join(" and ")}` : "";
+      const where = uslovi.length ? `WHERE ${uslovi.join(" AND ")}` : "";
 
       const { rows } = await pool.query(
-        `select r.id, r.title, r.status, r.lat, r.lng, r.created_at,
-                c.name as category, m.name as municipality,
-                (select url from report_photos p
-                  where p.report_id = r.id order by p.id limit 1) as photo
-         from reports r
-         join categories c on c.id = r.category_id
-         join municipalities m on m.id = r.municipality_id
+        `SELECT r.id, r.title, r.status, r.lat, r.lng, r.created_at,
+                c.name AS category, m.name AS municipality,
+                (SELECT url FROM report_photos p
+                 WHERE p.report_id = r.id ORDER BY p.id LIMIT 1) AS photo
+         FROM reports r
+         JOIN categories c ON c.id = r.category_id
+         JOIN municipalities m ON m.id = r.municipality_id
          ${where}
-         order by r.created_at desc
-         limit 200`,
+         ORDER BY r.created_at DESC
+         LIMIT 200`,
         parametri,
       );
 
@@ -226,7 +259,7 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
     }
   });
 
-  // GET /api/reports/:id – jedna prijava s opisom i slikama.
+  // GET /api/reports/:id – detalji prijave.
   router.get("/:id", async (req, res, next) => {
     try {
       if (!pool) throw new HttpGreska(503, "Baza nije podešena");
@@ -234,12 +267,12 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
       const id = IdSema.parse(req.params.id);
 
       const { rows } = await pool.query(
-        `select r.id, r.title, r.description, r.status, r.lat, r.lng, r.created_at,
-                c.name as category, m.name as municipality
-         from reports r
-         join categories c on c.id = r.category_id
-         join municipalities m on m.id = r.municipality_id
-         where r.id = $1`,
+        `SELECT r.id, r.title, r.description, r.status, r.lat, r.lng,
+                r.created_at, c.name AS category, m.name AS municipality
+         FROM reports r
+         JOIN categories c ON c.id = r.category_id
+         JOIN municipalities m ON m.id = r.municipality_id
+         WHERE r.id = $1`,
         [id],
       );
 
@@ -247,7 +280,7 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
       if (!r) throw new HttpGreska(404, "Prijava ne postoji");
 
       const slike = await pool.query(
-        "select url from report_photos where report_id = $1 order by id",
+        "SELECT url FROM report_photos WHERE report_id = $1 ORDER BY id",
         [id],
       );
 
@@ -268,57 +301,61 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
   });
 
   // POST /api/reports/:id/support – podrška prijavi.
-  router.post("/:id/support", async (req, res, next) => {
+  router.post("/:id/support", ogranicenje, ...sessionMiddleware, async (req, res, next) => {
+    if (!pool) {
+      return next(new HttpGreska(503, "Baza nije podešena"));
+    }
+
+    let client: pg.PoolClient | undefined;
+
     try {
-      if (!pool) throw new HttpGreska(503, "Baza nije podešena");
-
       const id = IdSema.parse(req.params.id);
+      const userId = res.locals.userId as string;
 
-      let vid: string | undefined =
-        typeof req.signedCookies?.vid === "string" ? req.signedCookies.vid : undefined;
+      client = await pool.connect();
+      await client.query("BEGIN");
 
-      if (!vid) {
-        vid = randomUUID();
-        res.cookie("vid", vid, {
-          httpOnly: true,
-          sameSite: "lax",
-          signed: true,
-          maxAge: 365 * 24 * 60 * 60 * 1000,
-        });
-      }
-
-      const prijava = await pool.query("select status from reports where id = $1", [id]);
+      const prijava = await client.query(
+        "SELECT status, title FROM reports WHERE id = $1 FOR UPDATE",
+        [id],
+      );
 
       if (!prijava.rows[0]) {
         throw new HttpGreska(404, "Prijava ne postoji");
       }
 
-      const upis = await pool.query(
-        `insert into supports (report_id, session_id)
-         values ($1, $2)
-         on conflict do nothing returning id`,
-        [id, vid],
+      const upis = await client.query(
+        `INSERT INTO report_supports (user_id, report_id)
+           VALUES ($1, $2)
+           ON CONFLICT DO NOTHING
+           RETURNING user_id`,
+        [userId, id],
       );
 
       const vecPodrzano = upis.rowCount === 0;
 
-      const { rows } = await pool.query(
-        "select count(*)::int as broj from supports where report_id = $1",
+      const podrska = await client.query(
+        "SELECT COUNT(*)::int AS broj FROM report_supports WHERE report_id = $1",
         [id],
       );
 
-      const broj: number = rows[0].broj;
+      const broj: number = podrska.rows[0].broj;
       let status: string = prijava.rows[0].status;
 
       if (broj >= prag && status === "OTVOREN") {
-        await pool.query("update reports set status = 'PETICIJA' where id = $1", [id]);
+        await client.query("UPDATE reports SET status = 'PETICIJA' WHERE id = $1", [id]);
 
-        await pool.query("insert into petitions (report_id) values ($1) on conflict do nothing", [
-          id,
-        ]);
+        await client.query(
+          `INSERT INTO petitions (report_id, title)
+             VALUES ($1, $2)
+             ON CONFLICT DO NOTHING`,
+          [id, prijava.rows[0].title],
+        );
 
         status = "PETICIJA";
       }
+
+      await client.query("COMMIT");
 
       res.status(vecPodrzano ? 200 : 201).json({
         supports: broj,
@@ -326,11 +363,16 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
         alreadySupported: vecPodrzano,
       });
     } catch (e) {
+      if (client) {
+        await client.query("ROLLBACK").catch(() => undefined);
+      }
       next(e);
+    } finally {
+      client?.release();
     }
   });
 
-  // POST /api/reports/:id/petition – kreiranje peticije nakon dostizanja praga.
+  // POST /api/reports/:id/petition – kreiranje peticije.
   router.post("/:id/petition", async (req, res, next) => {
     if (!pool) {
       return next(new HttpGreska(503, "Baza nije podešena"));
@@ -343,30 +385,29 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
       const id = IdSema.parse(req.params.id);
       client = await pool.connect();
 
-      await client.query("begin");
+      await client.query("BEGIN");
       transakcija = true;
 
-      // Zaključavamo prijavu da ne bi istovremeno nastale dvije peticije.
-      const prijava = await client.query("select status from reports where id = $1 for update", [
-        id,
-      ]);
+      const prijava = await client.query(
+        "SELECT status, title FROM reports WHERE id = $1 FOR UPDATE",
+        [id],
+      );
 
       if (!prijava.rows[0]) {
         throw new HttpGreska(404, "Prijava ne postoji");
       }
 
-      // Ako peticija već postoji, vraćamo je umjesto pravljenja duplikata.
       const postojeca = await client.query(
-        `select id, status, created_at
-         from petitions
-         where report_id = $1
-         order by id
-         limit 1`,
+        `SELECT id, status, created_at
+         FROM petitions
+         WHERE report_id = $1
+         ORDER BY id
+         LIMIT 1`,
         [id],
       );
 
       if (postojeca.rows[0]) {
-        await client.query("commit");
+        await client.query("COMMIT");
         transakcija = false;
 
         return res.status(200).json({
@@ -378,7 +419,7 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
       }
 
       const podrska = await client.query(
-        "select count(*)::int as broj from supports where report_id = $1",
+        "SELECT COUNT(*)::int AS broj FROM report_supports WHERE report_id = $1",
         [id],
       );
 
@@ -392,16 +433,16 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
         throw new HttpGreska(409, "Za ovu prijavu nije moguće kreirati peticiju");
       }
 
-      await client.query("update reports set status = 'PETICIJA' where id = $1", [id]);
+      await client.query("UPDATE reports SET status = 'PETICIJA' WHERE id = $1", [id]);
 
       const kreirana = await client.query(
-        `insert into petitions (report_id)
-         values ($1)
-         returning id, status, created_at`,
-        [id],
+        `INSERT INTO petitions (report_id, title)
+         VALUES ($1, $2)
+         RETURNING id, status, created_at`,
+        [id, prijava.rows[0].title],
       );
 
-      await client.query("commit");
+      await client.query("COMMIT");
       transakcija = false;
 
       res.status(201).json({
@@ -412,7 +453,7 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
       });
     } catch (e) {
       if (transakcija && client) {
-        await client.query("rollback");
+        await client.query("ROLLBACK").catch(() => undefined);
       }
       next(e);
     } finally {
@@ -421,14 +462,14 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
   });
 
   // DELETE /api/reports/:id/support – povlačenje podrške.
-  router.delete("/:id/support", async (req, res, next) => {
+  router.delete("/:id/support", ...readOnlySessionMiddleware, async (req, res, next) => {
     try {
       if (!pool) throw new HttpGreska(503, "Baza nije podešena");
 
       const id = IdSema.parse(req.params.id);
-      const vid = typeof req.signedCookies?.vid === "string" ? req.signedCookies.vid : undefined;
+      const userId = res.locals.userId as string | null | undefined;
 
-      const prijava = await pool.query("select status from reports where id = $1", [id]);
+      const prijava = await pool.query("SELECT status FROM reports WHERE id = $1", [id]);
 
       if (!prijava.rows[0]) {
         throw new HttpGreska(404, "Prijava ne postoji");
@@ -436,24 +477,24 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
 
       let uklonjena = false;
 
-      if (vid) {
+      if (userId) {
         const rezultat = await pool.query(
-          `delete from supports
-           where report_id = $1 and session_id = $2
-           returning id`,
-          [id, vid],
+          `DELETE FROM report_supports
+             WHERE report_id = $1 AND user_id = $2
+             RETURNING user_id`,
+          [id, userId],
         );
 
         uklonjena = (rezultat.rowCount ?? 0) > 0;
       }
 
-      const { rows } = await pool.query(
-        "select count(*)::int as broj from supports where report_id = $1",
+      const podrska = await pool.query(
+        "SELECT COUNT(*)::int AS broj FROM report_supports WHERE report_id = $1",
         [id],
       );
 
       res.json({
-        supports: rows[0].broj,
+        supports: podrska.rows[0].broj,
         status: prijava.rows[0].status,
         removed: uklonjena,
       });

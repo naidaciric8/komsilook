@@ -13,7 +13,7 @@ import cookieParser from "cookie-parser";
 export function napraviApp(config: Config, pool: pg.Pool | null = null) {
   const app = express();
 
-  app.set("trust proxy", 1);
+  app.set("trust proxy", config.TRUST_PROXY);
   app.disable("x-powered-by");
   app.use(express.json({ limit: "100kb" }));
 
@@ -48,14 +48,16 @@ export function napraviApp(config: Config, pool: pg.Pool | null = null) {
     }
 
     try {
-      const [categories, municipalities] = await Promise.all([
+      const [categories, municipalities, institutions] = await Promise.all([
         pool.query("SELECT id, name FROM categories ORDER BY name ASC"),
         pool.query("SELECT id, name FROM municipalities ORDER BY name ASC"),
+        pool.query("SELECT id, name, email, type FROM institutions ORDER BY name ASC"),
       ]);
 
       res.json({
         categories: categories.rows,
         municipalities: municipalities.rows,
+        institutions: institutions.rows,
       });
     } catch (error) {
       next(error);

@@ -2,11 +2,14 @@ import { Router, type RequestHandler } from "express";
 import type pg from "pg";
 import { IdSema, PotpisSema } from "@komsilook/shared";
 import { HttpGreska } from "../greske";
+import { ensureUser, readSession } from "../middleware/session";
 
 type Opcije = { pool: pg.Pool | null; ogranicenje: RequestHandler };
 
 export function petitionsRouter({ pool, ogranicenje }: Opcije) {
   const router = Router();
+
+  const sessionMiddleware: RequestHandler[] = pool ? [readSession(pool), ensureUser(pool)] : [];
 
   // GET /api/petitions – lista peticija s brojem potpisa.
   router.get("/", async (_req, res, next) => {
@@ -26,7 +29,7 @@ export function petitionsRouter({ pool, ogranicenje }: Opcije) {
            c.name as category,
            m.name as municipality,
            (select count(*)::int
-            from signatures s
+            from petition_signatures s
             where s.petition_id = p.id) as signatures
          from petitions p
          join reports r on r.id = p.report_id
@@ -67,7 +70,9 @@ export function petitionsRouter({ pool, ogranicenje }: Opcije) {
         `select p.id, p.status, p.created_at,
                 r.id as report_id, r.title, r.description, r.lat, r.lng,
                 c.name as category, m.name as municipality,
-                (select count(*)::int from signatures s where s.petition_id = p.id) as signatures
+                (select count(*)::int
+                 from petition_signatures s
+                 where s.petition_id = p.id) as signatures
          from petitions p
          join reports r on r.id = p.report_id
          join categories c on c.id = r.category_id
@@ -98,12 +103,18 @@ export function petitionsRouter({ pool, ogranicenje }: Opcije) {
     }
   });
 
-  // POST /api/petitions/:id/sign – potpis peticije (jedan po emailu).
-  router.post("/:id/sign", ogranicenje, async (req, res, next) => {
+  // POST /api/petitions/:id/sign – jedan potpis po emailu za peticiju.
+  router.post("/:id/sign", ogranicenje, ...sessionMiddleware, async (req, res, next) => {
     try {
       if (!pool) throw new HttpGreska(503, "Baza nije podešena");
+
       const id = IdSema.parse(req.params.id);
       const potpis = PotpisSema.parse(req.body);
+      const userId = res.locals.userId as string | undefined;
+
+      if (!userId) {
+        throw new HttpGreska(401, "Korisnička sesija nije dostupna");
+      }
 
       const peticija = await pool.query("select status from petitions where id = $1", [id]);
 
@@ -117,9 +128,11 @@ export function petitionsRouter({ pool, ogranicenje }: Opcije) {
 
       try {
         await pool.query(
-          `insert into signatures (petition_id, full_name, email, municipality_id, comment)
-           values ($1, $2, $3, $4, $5)`,
+          `insert into petition_signatures
+               (user_id, petition_id, full_name, email, municipality_id, comment)
+             values ($1, $2, $3, $4, $5, $6)`,
           [
+            userId,
             id,
             potpis.fullName,
             potpis.email.trim().toLowerCase(),
@@ -146,7 +159,9 @@ export function petitionsRouter({ pool, ogranicenje }: Opcije) {
       }
 
       const { rows } = await pool.query(
-        "select count(*)::int as broj from signatures where petition_id = $1",
+        `select count(*)::int as broj
+           from petition_signatures
+           where petition_id = $1`,
         [id],
       );
 
