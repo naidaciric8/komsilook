@@ -1,83 +1,88 @@
 # Komsilook
 
-Web aplikacija u kojoj građani Sarajeva prijave problem na mapi (rupa na cesti, pokvarena rasvjeta,
-divlja deponija), drugi ga podrže, a kad podrška pređe prag, problem postaje peticija za nadležnu
-instituciju.
+A web app where citizens of Sarajevo report problems on a map (potholes, broken street lights,
+illegal dumps). Others support them, and once support passes a threshold, the problem becomes a
+petition to the responsible institution.
 
-Tim: Amra (frontend), Lejla (backend i baza), Naida (integracije, DevOps, testovi).
+Team: Amra (frontend), Lejla (backend and database), Naida (integrations, DevOps, testing).
 
-## Struktura
+## Structure
 
 ```
 komsilook/
 ├── apps/
 │   ├── api/            Express + TypeScript (port 3000)
 │   │   ├── src/
-│   │   │   ├── app.ts          pravi Express aplikaciju (koriste je i testovi)
-│   │   │   ├── server.ts       učita .env i pokrene server
-│   │   │   ├── config.ts       postavke iz .env, provjerene Zodom
-│   │   │   ├── db.ts           konekcija na PostgreSQL
-│   │   │   ├── greske.ts       HttpGreska i jedinstven JSON oblik greške
-│   │   │   ├── middleware/     rate limit
-│   │   │   ├── routes/         health, uploads (+ reports, petitions, meta – Lejla)
-│   │   │   └── services/       slike.ts: GPS iz fotografije, sharp, WebP
+│   │   │   ├── app.ts          builds the Express app (also used by tests)
+│   │   │   ├── server.ts       loads .env and starts the server
+│   │   │   ├── config.ts       settings from .env, validated with Zod
+│   │   │   ├── db.ts           PostgreSQL connection
+│   │   │   ├── greske.ts       HttpGreska and one JSON error shape
+│   │   │   ├── middleware/     rate limiting
+│   │   │   ├── routes/         health, uploads (+ reports, petitions, meta: Lejla)
+│   │   │   └── services/       slike.ts: GPS from photos, sharp, WebP
 │   │   └── tests/              Vitest + Supertest
 │   └── web/            React + Vite (port 5173)
 ├── packages/
-│   └── shared/         Zod šeme i tipovi koje koriste i web i api
-├── docs/               ADR-ovi, AI_LOG.md, UCENJE.md
-├── docker-compose.yml  lokalna baza s PostGIS-om
+│   └── shared/         Zod schemas and types used by both web and api
+├── docs/               ADRs, AI_LOG.md, LEARNING.md, DEPLOY.md
+├── docker-compose.yml  local database with PostGIS
+├── render.yaml         API deployment on Render
 └── .github/workflows/  CI
 ```
 
-## Pokretanje od nule
+## Getting started
 
-Treba ti: **Node 22** (`node -v`), **Docker Desktop** (za lokalnu bazu; nije obavezan dok baza ne zatreba).
+You need **Node 22** (`node -v`) and **Docker Desktop** (for the local database; optional until you need one).
 
 ```bash
-git clone https://github.com/<organizacija>/komsilook.git
+git clone https://github.com/naidaciric8/komsilook.git
 cd komsilook
 npm install
 cp .env.example .env
-npm run db:up      # pokrene bazu u Dockeru (preskoči ako koristiš Neon)
-npm run dev        # API na :3000 i web na :5173 u istom terminalu
+npm run db:up      # starts the database in Docker (skip if you use Neon)
+npm run dev        # API on :3000 and web on :5173 in one terminal
 ```
 
-Otvori http://localhost:5173. Trebaš vidjeti „Kostur projekta radi“ i kvačicu za API.
+Open http://localhost:5173. You should see "Kostur projekta radi" and a check mark for the API.
 
-## Komande
+## Commands
 
-| Komanda                | Šta radi                                                |
-| ---------------------- | ------------------------------------------------------- |
-| `npm run dev`          | pokrene API i web zajedno                               |
-| `npm test`             | svi testovi (shared + api)                              |
-| `npm run lint`         | ESLint                                                  |
-| `npm run format`       | Prettier sredi sve fajlove                              |
-| `npm run typecheck`    | TypeScript provjera u svim paketima                     |
-| `npm run check`        | sve gore odjednom, isto što radi CI. Pokreni prije PR-a |
-| `npm run db:up / down` | pokrene / zaustavi lokalnu bazu                         |
-| `npm run build`        | build frontenda za deploy                               |
+| Command                | What it does                                             |
+| ---------------------- | -------------------------------------------------------- |
+| `npm run dev`          | starts the API and web together                          |
+| `npm test`             | all tests (shared + api)                                 |
+| `npm run lint`         | ESLint                                                   |
+| `npm run format`       | Prettier formats all files                               |
+| `npm run typecheck`    | TypeScript check in all packages                         |
+| `npm run check`        | all of the above, same as CI. Run it before opening a PR |
+| `npm run db:up / down` | starts / stops the local database                        |
+| `npm run build`        | builds the frontend for deployment                       |
 
-Paket se instalira u tačan workspace: `npm i leaflet -w apps/web`, `npm i drizzle-orm -w apps/api`.
+Install packages into the right workspace: `npm i leaflet -w apps/web`, `npm i drizzle-orm -w apps/api`.
 
-## API (do sada)
+## API (so far)
 
-Sve greške imaju isti oblik: `{ "greska": "poruka", "polja": { "title": "poruka uz polje" } }`.
+Every error has the same shape: `{ "greska": "message", "polja": { "title": "message for the field" } }`.
 
-| Ruta                | Šta radi                                                                 |
-| ------------------- | ------------------------------------------------------------------------ |
-| `GET /api/health`   | `{ status, db, time }`. `db` je `ok`, `greska` ili `nije_podesena`       |
-| `POST /api/uploads` | `multipart/form-data`, polje `photo` (JPG/PNG/WebP, do 5 MB). Vraća 201: |
-|                     | `{ url, width, height, gps: {lat,lng} \| null, gpsInCanton }`            |
-| `GET /uploads/:ime` | sama slika                                                               |
+| Route                | What it does                                                                  |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `GET /api/health`    | `{ status, db, time }`. `db` is `ok`, `greska` or `nije_podesena`             |
+| `POST /api/uploads`  | `multipart/form-data`, field `photo` (JPG/PNG/WebP, up to 5 MB). Returns 201: |
+|                      | `{ url, width, height, gps: {lat,lng} \| null, gpsInCanton }`                 |
+| `GET /uploads/:name` | the photo itself                                                              |
 
-Upload: GPS se pročita iz fotografije (forma s njim postavi pin), slika se okrene, smanji na najviše
-1600 px, pretvori u WebP i snimi **bez EXIF-a** (nema lokacije ni modela telefona u javnoj slici).
-Najviše 20 uploada po IP adresi na sat.
+Upload: GPS is read from the photo (the form uses it to drop a pin). The photo is rotated, resized to
+at most 1600 px, converted to WebP and saved **without EXIF** (no location or phone model in the public
+photo). At most 20 uploads per IP address per hour.
 
-## Git pravila
+## Deployment
 
-- `main` je zaštićen: samo preko PR-a, CI mora biti zelen, neko drugi mora odobriti.
-- Branch po zadatku: `feat/mapa-markeri`, `fix/upload-heic`.
-- Commit poruke: `feat: ...`, `fix: ...`, `test: ...`, `docs: ...`, `chore: ...`.
-- Prije commita Husky sam pokrene Prettier i ESLint na izmijenjenim fajlovima.
+Render (API and database) and Vercel (web). Live API: https://komsilook-api.onrender.com/api/health. Step by step: [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Git rules
+
+- `main` is protected: changes only through PRs, CI must be green, and someone else must approve.
+- One branch per task: `feat/map-markers`, `fix/upload-heic`.
+- Commit messages: `feat: ...`, `fix: ...`, `test: ...`, `docs: ...`, `chore: ...`.
+- Before each commit, Husky runs Prettier and ESLint on the changed files.

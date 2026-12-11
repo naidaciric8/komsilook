@@ -1,4 +1,4 @@
-// piexifjs nema svoje TypeScript tipove, pa ovdje opišemo samo ono što testovi koriste.
+// piexifjs has no TypeScript types, so this describes only what the tests use.
 declare module "piexifjs" {
   const piexif: {
     dump(exif: Record<string, Record<number, unknown>>): string;

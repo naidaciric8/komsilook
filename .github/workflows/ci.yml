@@ -1,5 +1,5 @@
-# Na svaki push i pull request: lint, format, tipovi, testovi i build.
-# Ako nešto padne, PR se ne može mergati (zaštita main brancha).
+# On every push and pull request: lint, format, types, tests and build.
+# If anything fails, the PR cannot be merged (main branch protection).
 name: CI
 
 on:
@@ -11,7 +11,7 @@ jobs:
   provjera:
     runs-on: ubuntu-latest
     services:
-      # Baza za testove koji je trebaju (Lejlini testovi ruta). Testovi uploada je ne koriste.
+      # Database for the tests that need it (Lejla's route tests). Upload tests do not use it.
       db:
         image: postgis/postgis:17-3.5
         env:

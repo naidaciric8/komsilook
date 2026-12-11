@@ -1,0 +1,30 @@
+# Render Blueprint for the API server (apps/api).
+# On Render: New → Blueprint → pick this repo. Render reads this file.
+# Step-by-step guide: docs/DEPLOY.md
+services:
+  - type: web
+    name: komsilook-api
+    runtime: node
+    region: frankfurt # closest to Sarajevo
+    plan: free # free instances sleep after 15 min without traffic; the first request then takes ~1 min
+    branch: main
+    autoDeploy: true # every merge into main deploys automatically
+    # --include=dev: tsx (used to start the server) is a devDependency
+    buildCommand: npm ci --include=dev
+    startCommand: npm start -w apps/api
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # set by hand in the dashboard (Internal Database URL of komsilook-db), never in Git
+      - key: PRAG_PODRSKE
+        value: "5"
+      # Requests go browser → Vercel → Render, so there are TWO proxies in front of the server.
+      # Without this, the rate limiter would see Vercel's IP and all users would share one limit.
+      - key: TRUST_PROXY
+        value: "2"
+      - key: SESSION_SECRET
+        generateValue: true # Render generates a random secret

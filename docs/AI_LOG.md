@@ -1,7 +1,8 @@
 # AI log
 
-Za svaki veći dio: šta smo pitali AI, šta smo prihvatili, a šta promijenili i zašto.
+For each larger part: what we asked the AI, what we accepted, and what we changed and why.
 
-| Datum | Ko    | Dio                               | Šta je AI predložio                                                   | Šta smo prihvatili / promijenili                                                                                                                                             |
-| ----- | ----- | --------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 3.12. | Naida | Monorepo kostur, upload slika, CI | Strukturu workspacea, Zod šeme, obradu slike (exifr + sharp), testove | Prihvaćeno. TypeScript 6 umjesto 7 jer ESLint (typescript-eslint) još ne podržava 7. Test za brisanje EXIF-a provjeren tako da je obrada namjerno pokvarena, pa je test pao. |
+| Date  | Who   | Part                                | What the AI suggested                                                     | What we accepted / changed                                                                                                                                                                    |
+| ----- | ----- | ----------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.12. | Naida | Monorepo skeleton, photo upload, CI | Workspace structure, Zod schemas, photo processing (exifr + sharp), tests | Accepted. TypeScript 6 instead of 7, because ESLint (typescript-eslint) does not support 7 yet. The EXIF-removal test was verified by breaking the processing on purpose, so the test failed. |
+| 7.12. | Naida | Deployment setup (Render, Vercel)   | `render.yaml`, Vercel install/build settings, `TRUST_PROXY` setting       | Accepted. `TRUST_PROXY` is 2 in production because requests pass through Vercel and Render; with 1, all users would share one rate limit.                                                     |

@@ -6,18 +6,18 @@ import { ogranicenjePoSatu } from "./middleware/rateLimit";
 import { healthRouter } from "./routes/health";
 import { uploadsRouter } from "./routes/uploads";
 
-// Pravi Express aplikaciju, ali je NE pokreće (to radi server.ts).
-// Zato je testovi mogu napraviti s drugim postavkama (npr. privremeni folder za slike).
+// Builds the Express app but does NOT start it (server.ts does that).
+// This lets tests create it with different settings (e.g. a temporary folder for photos).
 export function napraviApp(config: Config, pool: pg.Pool | null = null) {
   const app = express();
 
-  // Na Renderu/Vercelu zahtjev prolazi kroz proxy. Bez ovoga bi svi korisnici imali istu IP adresu
-  // i rate limit bi blokirao sve odjednom.
-  app.set("trust proxy", 1);
+  // On Render/Vercel, requests pass through proxies. Without this, every user would share one IP address
+  // and the rate limiter would block everyone at once. The proxy count comes from .env (TRUST_PROXY).
+  app.set("trust proxy", config.TRUST_PROXY);
   app.disable("x-powered-by");
   app.use(express.json({ limit: "100kb" }));
 
-  // Ograničenja koja Lejla koristi na svojim rutama (POST /reports i POST /petitions/:id/sign).
+  // Rate limits that Lejla uses on her routes (POST /reports and POST /petitions/:id/sign).
   const limiti = {
     upload: ogranicenjePoSatu(
       config.RATE_LIMIT_UPLOAD_PO_SATU,
@@ -41,7 +41,7 @@ export function napraviApp(config: Config, pool: pg.Pool | null = null) {
   );
   // Lejla ovdje dodaje: app.use("/api/reports", ...), app.use("/api/petitions", ...), app.use("/api/meta", ...)
 
-  // Slike: /uploads/abc.webp. Nasumično ime, pa ih možemo dugo keširati.
+  // Photos: /uploads/abc.webp. Names are random, so they can be cached for a long time.
   app.use(
     "/uploads",
     express.static(config.uploadDirApsolutni, { maxAge: "30d", immutable: true }),
