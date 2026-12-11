@@ -463,13 +463,22 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
 
   // DELETE /api/reports/:id/support – povlačenje podrške.
   router.delete("/:id/support", ...readOnlySessionMiddleware, async (req, res, next) => {
-    try {
-      if (!pool) throw new HttpGreska(503, "Baza nije podešena");
+    if (!pool) {
+      return next(new HttpGreska(503, "Baza nije podešena"));
+    }
 
+    let client: pg.PoolClient | undefined;
+
+    try {
       const id = IdSema.parse(req.params.id);
       const userId = res.locals.userId as string | null | undefined;
 
-      const prijava = await pool.query("SELECT status FROM reports WHERE id = $1", [id]);
+      client = await pool.connect();
+      await client.query("BEGIN");
+
+      const prijava = await client.query("SELECT status FROM reports WHERE id = $1 FOR UPDATE", [
+        id,
+      ]);
 
       if (!prijava.rows[0]) {
         throw new HttpGreska(404, "Prijava ne postoji");
@@ -478,20 +487,22 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
       let uklonjena = false;
 
       if (userId) {
-        const rezultat = await pool.query(
+        const rezultat = await client.query(
           `DELETE FROM report_supports
-             WHERE report_id = $1 AND user_id = $2
-             RETURNING user_id`,
+           WHERE report_id = $1 AND user_id = $2
+           RETURNING user_id`,
           [id, userId],
         );
 
         uklonjena = (rezultat.rowCount ?? 0) > 0;
       }
 
-      const podrska = await pool.query(
+      const podrska = await client.query(
         "SELECT COUNT(*)::int AS broj FROM report_supports WHERE report_id = $1",
         [id],
       );
+
+      await client.query("COMMIT");
 
       res.json({
         supports: podrska.rows[0].broj,
@@ -499,7 +510,13 @@ export function reportsRouter({ pool, ogranicenje, prag }: Opcije) {
         removed: uklonjena,
       });
     } catch (e) {
+      if (client) {
+        await client.query("ROLLBACK").catch(() => undefined);
+      }
+
       next(e);
+    } finally {
+      client?.release();
     }
   });
 
