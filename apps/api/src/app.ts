@@ -8,6 +8,7 @@ import { uploadsRouter } from "./routes/uploads";
 import { reportsRouter } from "./routes/reports";
 import { petitionsRouter } from "./routes/petitions";
 import cookieParser from "cookie-parser";
+import { ensureUser, readSession } from "./middleware/session";
 
 // Pravi Express aplikaciju, ali je NE pokreće (to radi server.ts).
 export function napraviApp(config: Config, pool: pg.Pool | null = null) {
@@ -66,6 +67,7 @@ export function napraviApp(config: Config, pool: pg.Pool | null = null) {
 
   app.use(
     "/api/uploads",
+    ...(pool ? [readSession(pool), ensureUser(pool, config.NODE_ENV === "production")] : []),
     uploadsRouter({
       uploadDir: config.uploadDirApsolutni,
       ogranicenje: limiti.upload,
