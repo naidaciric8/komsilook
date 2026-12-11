@@ -1,28 +1,28 @@
 import express from "express";
 import type pg from "pg";
 import type { Config } from "./config";
-import { nePostoji, obradaGresaka } from "./greske";
+import { HttpGreska, nePostoji, obradaGresaka } from "./greske";
 import { ogranicenjePoSatu } from "./middleware/rateLimit";
 import { healthRouter } from "./routes/health";
 import { uploadsRouter } from "./routes/uploads";
 import { reportsRouter } from "./routes/reports";
 import { petitionsRouter } from "./routes/petitions";
 import cookieParser from "cookie-parser";
+
 // Pravi Express aplikaciju, ali je NE pokreće (to radi server.ts).
-// Zato je testovi mogu napraviti s drugim postavkama (npr. privremeni folder za slike).
 export function napraviApp(config: Config, pool: pg.Pool | null = null) {
   const app = express();
 
-  // Na Renderu/Vercelu zahtjev prolazi kroz proxy. Bez ovoga bi svi korisnici imali istu IP adresu
-  // i rate limit bi blokirao sve odjednom.
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(express.json({ limit: "100kb" }));
+
   if (config.NODE_ENV === "production" && !config.SESSION_SECRET) {
     throw new Error("SESSION_SECRET mora biti podešen u produkciji.");
   }
 
-  app.use(cookieParser(config.SESSION_SECRET ?? "razvojna-tajna-samo-za-lokalni-rad")); // Ograničenja koja Lejla koristi na svojim rutama (POST /reports i POST /petitions/:id/sign).
+  app.use(cookieParser(config.SESSION_SECRET ?? "razvojna-tajna-samo-za-lokalni-rad"));
+
   const limiti = {
     upload: ogranicenjePoSatu(
       config.RATE_LIMIT_UPLOAD_PO_SATU,
@@ -37,26 +37,66 @@ export function napraviApp(config: Config, pool: pg.Pool | null = null) {
       "Previše potpisa, pokušaj za sat vremena",
     ),
   };
+
   app.locals.limiti = limiti;
 
   app.use("/api/health", healthRouter(pool));
+
+  app.get("/api/meta", async (_req, res, next) => {
+    if (!pool) {
+      return next(new HttpGreska(503, "Baza podataka nije podešena."));
+    }
+
+    try {
+      const [categories, municipalities] = await Promise.all([
+        pool.query("SELECT id, name FROM categories ORDER BY name ASC"),
+        pool.query("SELECT id, name FROM municipalities ORDER BY name ASC"),
+      ]);
+
+      res.json({
+        categories: categories.rows,
+        municipalities: municipalities.rows,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.use(
     "/api/uploads",
-    uploadsRouter({ uploadDir: config.uploadDirApsolutni, ogranicenje: limiti.upload }),
+    uploadsRouter({
+      uploadDir: config.uploadDirApsolutni,
+      ogranicenje: limiti.upload,
+    }),
   );
+
   app.use(
     "/api/reports",
-    reportsRouter({ pool, ogranicenje: limiti.prijava, prag: config.PRAG_PODRSKE }),
+    reportsRouter({
+      pool,
+      ogranicenje: limiti.prijava,
+      prag: config.PRAG_PODRSKE,
+    }),
   );
-  app.use("/api/petitions", petitionsRouter({ pool, ogranicenje: limiti.potpis }));
 
-  // Slike: /uploads/abc.webp. Nasumično ime, pa ih možemo dugo keširati.
+  app.use(
+    "/api/petitions",
+    petitionsRouter({
+      pool,
+      ogranicenje: limiti.potpis,
+    }),
+  );
+
   app.use(
     "/uploads",
-    express.static(config.uploadDirApsolutni, { maxAge: "30d", immutable: true }),
+    express.static(config.uploadDirApsolutni, {
+      maxAge: "30d",
+      immutable: true,
+    }),
   );
 
   app.use("/api", nePostoji);
   app.use(obradaGresaka);
+
   return app;
 }

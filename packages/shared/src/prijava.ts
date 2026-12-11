@@ -40,6 +40,6 @@ export type NovaPrijava = z.output<typeof NovaPrijavaSema>;
 
 // Query parametri za GET /api/reports/nearby?lat=&lng=
 export const BlizuSema = z.object({
-  lat: z.coerce.number(),
-  lng: z.coerce.number(),
+  lat: z.coerce.number().min(-90).max(90),
+  lng: z.coerce.number().min(-180).max(180),
 });

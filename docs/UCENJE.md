@@ -25,3 +25,25 @@ frontend dobije `{ url, gps }` i postavi pin.
 1. Zašto GPS čitamo prije sharpa? (sharp briše EXIF)
 2. Zašto ne vjerujemo `file.mimetype`? (šalje ga preglednik, lako se lažira)
 3. Kako znamo da EXIF stvarno nestane? (test `uploads.test.ts` provjerava snimljeni fajl)
+
+/////////////////////////////////////
+
+## Lejla: baza i rute (8.12.)
+
+**Zašto transakcija pri upisu prijave.** `POST /api/reports` upisuje red u `reports` i redove u `report_photos`. Ako upis slike padne, `rollback` poništi i prijavu, pa ne ostane prijava bez slika (`apps/api/src/routes/reports.ts`).
+
+**Zašto server ponovo validira.** Forma već provjerava podatke, ali zahtjev se može poslati i mimo forme (Postman, konzola). `NovaPrijavaSema.parse(req.body)` je prva stvar u ruti.
+
+**Kako se sprečava dupla podrška i dupli potpis.** `supports` ima `unique (report_id, session_id)`, a `signatures` ima `unique (petition_id, email)`. Baza odbije duplikat, bez obzira na kod. Email se sprema malim slovima (`PotpisSema`), pa se ograničenje ne može zaobići velikim slovima.
+
+**Šta se dešava pri dostizanju praga.** Support ruta broji podrške. Kad broj dosegne `PRAG_PODRSKE`, status prijave prelazi iz `OTVOREN` u `PETICIJA` i pravi se red u `petitions`.
+
+**Privatnost.** Čuvamo ime, email i općinu zbog peticije, ali `GET /api/petitions/:id` vraća samo broj potpisa. Ime, email i komentar nisu dostupni preko API-ja (minimizacija podataka).
+
+**Pitanja za odbranu:**
+
+1. Zašto transakcija pri snimanju prijave? (da ne ostane prijava bez slika)
+2. Zašto server validira ako forma već validira? (zahtjev se može poslati mimo forme)
+3. Šta se desi kad pošaljem `categoryId: 99`? (strani ključ pada, kod 23503, vraća se 400)
+4. Kako baza sprečava da ista osoba potpiše dvaput? (`unique (petition_id, email)`)
+5. Zašto javni GET ne vraća imena i emailove? (privatnost)
