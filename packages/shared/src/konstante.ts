@@ -7,6 +7,9 @@ export type StatusPrijave = (typeof STATUSI_PRIJAVE)[number];
 export const STATUSI_PETICIJE = ["AKTIVNA", "CILJ_DOSTIGNUT", "PREDANA", "ODGOVORENA"] as const;
 export type StatusPeticije = (typeof STATUSI_PETICIJE)[number];
 
+// Signatures a petition needs before it can be submitted to the institution (from the plan: 50).
+export const CILJ_POTPISA = 50;
+
 // Photo upload
 export const MAX_VELICINA_SLIKE_MB = 5;
 export const MAX_VELICINA_SLIKE_B = MAX_VELICINA_SLIKE_MB * 1024 * 1024;
