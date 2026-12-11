@@ -12,7 +12,8 @@ export function healthRouter(pool: pg.Pool | null) {
       try {
         await pool.query("select 1");
         db = "ok";
-      } catch {
+      } catch (e) {
+        console.error(e);
         db = "greska";
       }
     }

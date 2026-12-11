@@ -65,7 +65,13 @@ export function petitionsRouter({ pool, ogranicenje }: Opcije) {
         await pool.query(
           `insert into signatures (petition_id, full_name, email, municipality_id, comment)
            values ($1, $2, $3, $4, $5)`,
-          [id, potpis.fullName, potpis.email, potpis.municipalityId, potpis.comment ?? null],
+          [
+            id,
+            potpis.fullName,
+            potpis.email.trim().toLowerCase(),
+            potpis.municipalityId,
+            potpis.comment ?? null,
+          ],
         );
       } catch (e) {
         const kod = (e as { code?: string }).code;

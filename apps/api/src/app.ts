@@ -18,8 +18,11 @@ export function napraviApp(config: Config, pool: pg.Pool | null = null) {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(express.json({ limit: "100kb" }));
-  app.use(cookieParser(config.SESSION_SECRET ?? "razvojna-tajna-samo-za-lokalni-rad"));
-  // Ograničenja koja Lejla koristi na svojim rutama (POST /reports i POST /petitions/:id/sign).
+  if (config.NODE_ENV === "production" && !config.SESSION_SECRET) {
+    throw new Error("SESSION_SECRET mora biti podešen u produkciji.");
+  }
+
+  app.use(cookieParser(config.SESSION_SECRET ?? "razvojna-tajna-samo-za-lokalni-rad")); // Ograničenja koja Lejla koristi na svojim rutama (POST /reports i POST /petitions/:id/sign).
   const limiti = {
     upload: ogranicenjePoSatu(
       config.RATE_LIMIT_UPLOAD_PO_SATU,
