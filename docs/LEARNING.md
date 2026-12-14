@@ -40,3 +40,23 @@ real user's IP; with 1, it would see Vercel's IP and everyone would share one ra
 1. Why does the API run on Render and not on Vercel? (Express is a long-running server with a disk; Vercel serves static files and short functions)
 2. Why are photos lost after a deploy? (Render's free plan has no persistent disk; Phase 2 moves photos to Cloudinary)
 3. Why is `DATABASE_URL` not in `render.yaml`? (it is a secret, so it is set by hand in the dashboard)
+
+## Lejla: database and routes (8 Dec)
+
+**Why a transaction when saving a report.** `POST /api/reports` inserts a row into `reports` and rows into `report_photos`. If saving a photo fails, `ROLLBACK` undoes the report too, so no report is left without its photos (`apps/api/src/routes/reports.ts`).
+
+**Why the server validates again.** The form already checks the data, but a request can also be sent without the form (Postman, the console). `NovaPrijavaSema.parse(req.body)` is the first thing in the route.
+
+**How double supports and double signatures are prevented.** `report_supports` has the primary key `(user_id, report_id)`, and `petition_signatures` has a unique index on `(petition_id, LOWER(email))`. The database rejects a duplicate, whatever the code does. Emails are also saved in lowercase, so the limit can't be bypassed with capital letters.
+
+**What happens when the threshold is reached.** The support route counts supports. When the count reaches `PRAG_PODRSKE`, the report's status changes from `OTVOREN` to `PETICIJA` and a row is created in `petitions`.
+
+**Privacy.** We store name, email and municipality for the petition, but `GET /api/petitions/:id` returns only the signature count. Names, emails and comments are not available through the API (data minimization).
+
+**Defense questions:**
+
+1. Why a transaction when saving a report? (so no report is left without its photos)
+2. Why does the server validate if the form already does? (a request can be sent without the form)
+3. What happens if I send `categoryId: 99`? (the foreign key fails, code 23503, the API returns 400)
+4. How does the database stop the same person signing twice? (unique index on `petition_id` + email)
+5. Why doesn't the public GET return names and emails? (privacy)
