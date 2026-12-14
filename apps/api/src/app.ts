@@ -10,20 +10,25 @@ import { petitionsRouter } from "./routes/petitions";
 import cookieParser from "cookie-parser";
 import { ensureUser, readSession } from "./middleware/session";
 
-// Pravi Express aplikaciju, ali je NE pokreće (to radi server.ts).
+// Builds the Express app but does NOT start it (server.ts does that).
+// This lets tests create it with different settings (e.g. a temporary folder for photos).
 export function napraviApp(config: Config, pool: pg.Pool | null = null) {
   const app = express();
 
+  // On Render/Vercel, requests pass through proxies. Without this, every user would share one IP address
+  // and the rate limiter would block everyone at once. The proxy count comes from .env (TRUST_PROXY).
   app.set("trust proxy", config.TRUST_PROXY);
   app.disable("x-powered-by");
   app.use(express.json({ limit: "100kb" }));
 
+  // In production the cookie secret must come from .env; locally a fixed dev secret is fine.
   if (config.NODE_ENV === "production" && !config.SESSION_SECRET) {
     throw new Error("SESSION_SECRET mora biti podešen u produkciji.");
   }
 
   app.use(cookieParser(config.SESSION_SECRET ?? "razvojna-tajna-samo-za-lokalni-rad"));
 
+  // Per-IP hourly limits for uploads, new reports and petition signatures.
   const limiti = {
     upload: ogranicenjePoSatu(
       config.RATE_LIMIT_UPLOAD_PO_SATU,
@@ -91,6 +96,7 @@ export function napraviApp(config: Config, pool: pg.Pool | null = null) {
     }),
   );
 
+  // Photos: /uploads/abc.webp. Names are random, so they can be cached for a long time.
   app.use(
     "/uploads",
     express.static(config.uploadDirApsolutni, {

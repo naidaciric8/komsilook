@@ -9,22 +9,22 @@ import { HttpGreska } from "../greske";
 const DOZVOLJENI_FORMATI = new Set(["jpeg", "png", "webp"]);
 const MAX_STRANICA_PX = 1600;
 
-// 1. korak: pročitaj GPS iz EXIF-a (to su "skriveni podaci" koje telefon upiše u fotografiju).
-// Vrati null ako GPS-a nema ili je pokvaren. Ne bacamo grešku, jer slika bez GPS-a je sasvim ok.
+// Step 1: read GPS from EXIF (the "hidden data" a phone writes into a photo).
+// Returns null if there is no GPS or it is broken. No error, because a photo without GPS is fine.
 export async function procitajGps(buffer: Buffer): Promise<Lokacija | null> {
   try {
     const gps = await exifr.gps(buffer);
     if (!gps || !Number.isFinite(gps.latitude) || !Number.isFinite(gps.longitude)) return null;
-    // Zaokružimo na 6 decimala (~10 cm), više nema smisla.
+    // Round to 6 decimals (~10 cm); more precision is meaningless.
     return { lat: +gps.latitude.toFixed(6), lng: +gps.longitude.toFixed(6) };
   } catch {
     return null;
   }
 }
 
-// Obradi sliku i snimi je. Vraća ono što frontend treba za formu.
+// Processes and saves the photo. Returns what the frontend needs for the form.
 export async function obradiISnimiSliku(buffer: Buffer, uploadDir: string): Promise<UploadOdgovor> {
-  // Provjera sadržaja, a ne samo imena fajla: "virus.exe" preimenovan u "slika.jpg" ovdje padne.
+  // Checks the content, not just the file name: "virus.exe" renamed to "photo.jpg" fails here.
   let format: string | undefined;
   try {
     format = (await sharp(buffer).metadata()).format;
@@ -37,14 +37,14 @@ export async function obradiISnimiSliku(buffer: Buffer, uploadDir: string): Prom
     });
   }
 
-  // GPS čitamo PRIJE obrade, jer obrada briše EXIF.
+  // GPS is read BEFORE processing, because processing removes EXIF.
   const gps = await procitajGps(buffer);
 
-  // 2. korak: sharp
-  // - rotate() okrene sliku kako treba (telefon to piše u EXIF, a EXIF brišemo)
-  // - resize: najviše 1600 px po strani, manje slike se ne povećavaju
-  // - webp: manji fajl od JPG-a za isti kvalitet
-  // - sharp po defaultu NE prepisuje metapodatke, pa nova slika nema EXIF (ni GPS ni model telefona)
+  // Step 2: sharp
+  // - rotate() turns the photo upright (the phone stores orientation in EXIF, which we remove)
+  // - resize: at most 1600 px per side; smaller photos are not enlarged
+  // - webp: a smaller file than JPG at the same quality
+  // - by default sharp does NOT copy metadata, so the new photo has no EXIF (no GPS, no phone model)
   const { data, info } = await sharp(buffer)
     .rotate()
     .resize({
@@ -56,7 +56,7 @@ export async function obradiISnimiSliku(buffer: Buffer, uploadDir: string): Prom
     .webp({ quality: 80 })
     .toBuffer({ resolveWithObject: true });
 
-  // 3. korak: snimi pod nasumičnim imenom, da niko ne može pogoditi tuđe slike ni prepisati fajl.
+  // Step 3: save under a random name, so nobody can guess other people's photos or overwrite a file.
   await mkdir(uploadDir, { recursive: true });
   const ime = `${randomUUID()}.webp`;
   await writeFile(join(uploadDir, ime), data);

@@ -9,7 +9,7 @@ export default tseslint.config(
   {
     languageOptions: { globals: { ...globals.node } },
     rules: {
-      // Varijable koje počinju s _ su namjerno nekorištene (npr. _req u middlewareu).
+      // Variables starting with _ are intentionally unused (e.g. _req in middleware).
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },

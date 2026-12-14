@@ -3,7 +3,7 @@ import { KANTON_SARAJEVO } from "./konstante";
 
 export type Lokacija = { lat: number; lng: number };
 
-// Da li je tačka unutar pravougaonika Kantona Sarajevo.
+// Whether a point is inside the Sarajevo Canton rectangle.
 export function uKantonuSarajevo(t: Lokacija): boolean {
   const k = KANTON_SARAJEVO;
   return t.lat >= k.minLat && t.lat <= k.maxLat && t.lng >= k.minLng && t.lng <= k.maxLng;

@@ -3,7 +3,7 @@ import multer from "multer";
 import { z } from "zod";
 import { MAX_VELICINA_SLIKE_MB, poljaIzZodGreske, type GreskaOdgovor } from "@komsilook/shared";
 
-// Greška sa HTTP statusom. U ruti: throw new HttpGreska(404, "Problem ne postoji").
+// An error with an HTTP status. In a route: throw new HttpGreska(404, "Problem ne postoji").
 export class HttpGreska extends Error {
   constructor(
     public status: number,
@@ -19,7 +19,7 @@ export const nePostoji: RequestHandler = (_req, res) => {
   res.status(404).json(body);
 };
 
-// Zadnji middleware: svaku grešku pretvori u isti JSON oblik { greska, polja? }.
+// Last middleware: turns every error into the same JSON shape { greska, polja? }.
 export const obradaGresaka: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof z.ZodError) {
     const body: GreskaOdgovor = { greska: "Podaci nisu ispravni", polja: poljaIzZodGreske(err) };
@@ -42,7 +42,7 @@ export const obradaGresaka: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(400).json({ greska: "Neispravan upload", polja: { photo: err.message } });
     return;
   }
-  // Ne šaljemo detalje korisniku (mogu otkriti nešto o serveru), samo ih ispišemo u log.
+  // Details are not sent to the user (they could reveal server internals); they only go to the log.
   console.error(err);
   res.status(500).json({ greska: "Greška na serveru" } satisfies GreskaOdgovor);
 };

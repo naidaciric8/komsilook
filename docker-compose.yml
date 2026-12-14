@@ -1,4 +1,4 @@
-# Lokalna baza: PostgreSQL 17 sa PostGIS-om (geo-upiti). Pokretanje: npm run db:up
+# Local database: PostgreSQL 17 with PostGIS (geo queries). Start it with: npm run db:up
 services:
   db:
     image: postgis/postgis:17-3.5

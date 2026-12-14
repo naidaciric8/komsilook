@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { IdSema } from "./prijava";
 
-// Šta se šalje na POST /api/petitions/:id/sign.
+// What is sent to POST /api/petitions/:id/sign.
 export const PotpisSema = z.object({
   fullName: z
     .string({ error: "Ime i prezime su obavezni" })
@@ -9,7 +9,7 @@ export const PotpisSema = z.object({
     .min(3, { error: "Upiši ime i prezime" })
     .max(100, { error: "Najviše 100 znakova" })
     .refine((s) => s.includes(" "), { error: "Upiši i ime i prezime" }),
-  // Email spremamo malim slovima, pa "Naida@Mail.com" i "naida@mail.com" ne mogu potpisati dvaput.
+  // Emails are stored in lowercase, so "Naida@Mail.com" and "naida@mail.com" cannot sign twice.
   email: z
     .string({ error: "Email je obavezan" })
     .trim()

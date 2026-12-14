@@ -1,14 +1,14 @@
 import type { z } from "zod";
 import type { Lokacija } from "./lokacija";
 
-// Oblik svake greške koju API vrati. "polja" kaže koja poruka ide uz koje polje forme.
+// Shape of every error the API returns. "polja" says which message belongs to which form field.
 export type GreskaOdgovor = {
   greska: string;
   polja?: Record<string, string>;
 };
 
-// Pretvori Zod grešku u { "title": "Naslov je obavezan", "location": "..." }.
-// Uzima prvu poruku za svako polje, jer forma uz polje prikazuje jednu poruku.
+// Turns a Zod error into { "title": "Naslov je obavezan", "location": "..." }.
+// Keeps the first message per field, because the form shows one message next to each field.
 export function poljaIzZodGreske(error: z.ZodError): Record<string, string> {
   const polja: Record<string, string> = {};
   for (const issue of error.issues) {
@@ -18,14 +18,14 @@ export function poljaIzZodGreske(error: z.ZodError): Record<string, string> {
   return polja;
 }
 
-// Odgovor na POST /api/uploads.
+// Response of POST /api/uploads.
 export type UploadOdgovor = {
   url: string;
   width: number;
   height: number;
-  // GPS iz fotografije, ako ga je telefon upisao. Forma s njim postavi pin na mapu.
+  // GPS from the photo, if the phone stored it. The form uses it to drop a pin on the map.
   gps: Lokacija | null;
-  // false kad je slika snimljena van Kantona (npr. stara slika s ljetovanja).
+  // false when the photo was taken outside the canton (e.g. an old holiday photo).
   gpsInCanton: boolean;
 };
 

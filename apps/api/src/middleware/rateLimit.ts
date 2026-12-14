@@ -3,8 +3,8 @@ import type { GreskaOdgovor } from "@komsilook/shared";
 
 const SAT = 60 * 60 * 1000;
 
-// Napravi ograničenje: najviše `limit` zahtjeva po IP adresi u jednom satu.
-// Kad se pređe, server vrati 429 Too Many Requests.
+// Creates a rate limit: at most `limit` requests per IP address per hour.
+// Above that, the server returns 429 Too Many Requests.
 export function ogranicenjePoSatu(limit: number, poruka: string) {
   return rateLimit({
     windowMs: SAT,

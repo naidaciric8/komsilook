@@ -5,7 +5,7 @@ import piexif from "piexifjs";
 import sharp from "sharp";
 import { ucitajConfig } from "../src/config";
 
-// Config za testove: slike idu u privremeni folder, a ne u pravi uploads/.
+// Test config: photos go to a temporary folder, not the real uploads/.
 export async function testConfig(dodatno: Record<string, string> = {}) {
   const dir = await mkdtemp(join(tmpdir(), "komsilook-test-"));
   return ucitajConfig({ NODE_ENV: "test", UPLOAD_DIR: dir, ...dodatno });
@@ -19,7 +19,7 @@ export async function obicnaSlika(format: "jpeg" | "png" = "jpeg", sirina = 400,
     .toBuffer();
 }
 
-// 43.8563 -> [[43,1],[51,1],[2268,100]] (stepeni, minute, sekunde), kako to piše telefon.
+// 43.8563 -> [[43,1],[51,1],[2268,100]] (degrees, minutes, seconds), the way a phone stores it.
 function uDms(stepeni: number): [number, number][] {
   const d = Math.floor(stepeni);
   const minFull = (stepeni - d) * 60;
@@ -32,7 +32,7 @@ function uDms(stepeni: number): [number, number][] {
   ];
 }
 
-// JPEG sa GPS-om i modelom telefona u EXIF-u, kao fotografija s mobitela.
+// A JPEG with GPS and a phone model in EXIF, like a photo taken on a phone.
 export async function slikaSaGps(lat: number, lng: number) {
   const jpeg = await obicnaSlika("jpeg");
   const exif = piexif.dump({
